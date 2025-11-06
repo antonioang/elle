@@ -1,0 +1,18 @@
+# Environment variables
+.env
+
+# Docker volumes data
+loki-data/
+grafana-data/
+
+# Temporary files
+*.log
+*.tmp
+.DS_Store
+
+# IDE
+.nvim/
+.vscode/
+.idea/
+*.swp
+*.swo

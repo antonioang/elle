@@ -1,0 +1,87 @@
+version: '3.8'
+
+services:
+  loki:
+    image: grafana/loki:2.9.3
+    container_name: loki
+    volumes:
+      - ./loki/loki-config.yml:/etc/loki/local-config.yaml
+      - loki-data:/loki
+    command: -config.file=/etc/loki/local-config.yaml
+    restart: always
+    networks:
+      - monitoring
+      - traefik-net
+
+  promtail:
+    image: grafana/promtail:2.9.3
+    container_name: promtail
+    volumes:
+      - ./promtail/promtail-config.yml:/etc/promtail/config.yml
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    command: -config.file=/etc/promtail/config.yml
+    restart: always
+    depends_on:
+      - loki
+    networks:
+      - monitoring
+      - traefik-net
+
+  grafana:
+    image: grafana/grafana:10.2.3
+    container_name: grafana
+    environment:
+      - GF_SERVER_ROOT_URL=https://${GRAFANA_DOMAIN}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin}
+      - GF_INSTALL_PLUGINS=
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning
+    restart: always
+    depends_on:
+      - loki
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.grafana.rule=Host(`${GRAFANA_DOMAIN}`)"
+      - "traefik.http.routers.grafana.entrypoints=websecure"
+      - "traefik.http.routers.grafana.tls.certresolver=${TRAEFIK_CERT_RESOLVER}"
+      - "traefik.http.routers.grafana-web.rule=Host(`${GRAFANA_DOMAIN}`)"
+      - "traefik.http.routers.grafana-web.entrypoints=web"
+      - "traefik.http.services.grafana.loadbalancer.server.port=3000"
+    networks:
+      - monitoring
+      - traefik-net
+
+
+  wl-api:
+    build: ${WL_API_PATH}
+    container_name: wl-api-light
+    environment:
+      - LOKI_URL=http://loki:3100
+      - API_TOKEN=${API_TOKEN}
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.wl-api-light.rule=Host(`${WL_API_DOMAIN}`)"
+      - "traefik.http.routers.wl-api-light.entrypoints=websecure"
+      - "traefik.http.routers.wl-api-light.tls.certresolver=${TRAEFIK_CERT_RESOLVER}"
+      - "traefik.http.routers.wl-api-light-web.rule=Host(`${WL_API_DOMAIN}`)"
+      - "traefik.http.routers.wl-api-light-web.entrypoints=web"
+      - "traefik.http.services.wl-api-light.loadbalancer.server.port=8080"
+    depends_on:
+      - loki
+    networks:
+      - monitoring
+      - traefik-net
+
+volumes:
+  loki-data:
+    driver: local
+  grafana-data:
+    driver: local
+
+networks:
+  monitoring:
+    driver: bridge
+  traefik-net:
+    external: true
